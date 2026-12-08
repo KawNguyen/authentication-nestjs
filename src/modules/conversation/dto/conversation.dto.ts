@@ -3,6 +3,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsString,
   IsUUID,
@@ -43,4 +44,12 @@ export class ChangeRoleDto {
   // OWNER is not assignable here: ownership only moves when the owner leaves.
   @IsIn([ConversationMemberRole.ADMIN, ConversationMemberRole.MEMBER])
   role!: ConversationMemberRole.ADMIN | ConversationMemberRole.MEMBER;
+}
+
+export class UpdateConversationPreferencesDto {
+  @IsBoolean()
+  isMuted!: boolean;
+
+  @IsBoolean()
+  isPinned!: boolean;
 }

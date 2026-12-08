@@ -5,7 +5,7 @@ import { UserModule } from './modules/user/user.module.js';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import configuration from './config/configuration.js';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { AuthenticationModule } from '@nestjs/authentication';
+import { AuthenticationModule, google } from '@nestjs/authentication';
 import { validate } from './config/env.validation.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import {
@@ -15,11 +15,7 @@ import {
   SmtpTransport,
 } from '@nestjs/mail';
 import { join } from 'node:path';
-import {
-  minutes,
-  normalizeIp,
-  ThrottlerModule,
-} from '@nestjs/throttler';
+import { minutes, normalizeIp, ThrottlerModule } from '@nestjs/throttler';
 import { accountEmail } from './modules/auth/account-email.js';
 import { APP_GUARD, APP_PIPE } from '@nestjs/core';
 import { HttpThrottlerGuard } from './common/guards/http-throttler.guard.js';
@@ -30,6 +26,9 @@ import { AuthorizationModule } from '@nestjs/authorization';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { RealTimeModule } from './modules/real-time/real-time.module.js';
 import { ConversationIdToUuid1795700000000 } from './database/migrations/conversation-id-to-uuid.migration.js';
+import { AddUserAvatarUrl1796650000000 } from './database/migrations/add-user-avatar-url.migration.js';
+import { AddConversationAvatarUrl1796651000000 } from './database/migrations/add-conversation-avatar-url.migration.js';
+import { MediaModule } from './modules/media/media.module.js';
 
 @Module({
   imports: [
@@ -94,16 +93,20 @@ import { ConversationIdToUuid1795700000000 } from './database/migrations/convers
           },
         },
         oidc: {
-          callbackUrl: `${configService.get('app.frontendUrl')}/auth/oidc/:provider/callback`,
+          callbackUrl: `${configService.getOrThrow<string>(
+            'app.baseUrl',
+          )}/api/v1/auth/oidc/:provider/callback`,
+          redirectAfterLogin:
+            configService.getOrThrow<string>('app.frontendUrl'),
           providers: {
-            google: {
+            google: google({
               clientId: configService.getOrThrow<string>(
                 'oidc.google.clientId',
               ),
               clientSecret: configService.getOrThrow<string>(
                 'oidc.google.clientSecret',
               ),
-            },
+            }),
           },
         },
       }),
@@ -114,7 +117,11 @@ import { ConversationIdToUuid1795700000000 } from './database/migrations/convers
         type: 'postgres',
         url: configService.get<string>('database.url'),
         autoLoadEntities: true,
-        migrations: [ConversationIdToUuid1795700000000],
+        migrations: [
+          ConversationIdToUuid1795700000000,
+          AddUserAvatarUrl1796650000000,
+          AddConversationAvatarUrl1796651000000,
+        ],
         migrationsRun: true,
         synchronize: configService.get<string>('nodeEnv') !== 'production',
       }),
@@ -127,6 +134,7 @@ import { ConversationIdToUuid1795700000000 } from './database/migrations/convers
     MessageModule,
     FriendModule,
     RealTimeModule,
+    MediaModule,
   ],
   controllers: [AppController],
   providers: [

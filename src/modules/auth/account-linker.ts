@@ -62,8 +62,11 @@ export class AccountLinker extends OidcAccountResolver {
       );
     }
 
-    if (!existing.emailVerified) {
-      throw new ConflictException('This email is not verified');
+    if (
+      !existing.emailVerified &&
+      !(await this.userService.updateEmailVerified(existing.id, profile.email))
+    ) {
+      throw new ConflictException('This email could not be verified');
     }
 
     return this.userService.linkIdentity(

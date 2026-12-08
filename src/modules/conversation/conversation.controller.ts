@@ -21,6 +21,7 @@ import {
   ChangeRoleDto,
   CreateDirectDto,
   CreateGroupDto,
+  UpdateConversationPreferencesDto,
   UpdateConversationDto,
 } from './dto/conversation.dto.js';
 import { ConversationListDto } from './dto/converastion.dto.js';
@@ -43,6 +44,16 @@ export class ConversationController {
     @Param('conversationId', ParseUUIDPipe) id: string,
   ) {
     return this.conversations.get(user, id);
+  }
+
+  @Patch(':conversationId/preferences')
+  @Can.Anyone()
+  updatePreferences(
+    @CurrentUser() user: UserEntity,
+    @Param('conversationId', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateConversationPreferencesDto,
+  ) {
+    return this.conversations.updatePreferences(user, id, dto);
   }
 
   @Post('direct')

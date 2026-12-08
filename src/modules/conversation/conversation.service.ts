@@ -23,6 +23,7 @@ import {
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { MessageEntity } from '../message/entities/message.entity.js';
 import { ConversationListDto } from './dto/converastion.dto.js';
+import { UpdateConversationPreferencesDto } from './dto/conversation.dto.js';
 
 @Injectable()
 export class ConversationService {
@@ -172,6 +173,26 @@ export class ConversationService {
       where: { id: conversationId },
       relations: { members: { user: true } },
     });
+  }
+
+  async updatePreferences(
+    user: UserEntity,
+    conversationId: string,
+    preferences: UpdateConversationPreferencesDto,
+  ) {
+    await this.authz.authorize(
+      ConversationPolicy,
+      'view',
+      user,
+      conversationId,
+    );
+    const membership = await this.members.findOneByOrFail({
+      conversation: { id: conversationId },
+      user: { id: user.id },
+    });
+    membership.isMuted = preferences.isMuted;
+    membership.isPinned = preferences.isPinned;
+    return this.members.save(membership);
   }
 
   async createDirect(user: UserEntity, otherUserId: string) {

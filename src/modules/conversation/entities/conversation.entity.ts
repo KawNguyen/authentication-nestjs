@@ -14,6 +14,13 @@ export class ConversationEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
+  @Column({
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+  })
+  avatarUrl: string | null;
+  
   @Column()
   name!: string;
 

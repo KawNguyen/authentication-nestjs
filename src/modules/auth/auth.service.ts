@@ -1,4 +1,9 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { UserService } from '../user/user.service.js';
 import { PasswordHasher } from '@nestjs/authentication';
 import { SignUpDto } from './dto/sign-up.dto.js';
@@ -41,5 +46,29 @@ export class AuthService {
     }
 
     return found;
+  }
+
+  async changePassword(
+    email: string,
+    currentPassword: string,
+    newPassword: string,
+  ) {
+    const found = await this.usersService.findCredentials(email);
+    if (!found?.passwordHash) {
+      throw new BadRequestException(
+        'This account does not have a password set',
+      );
+    }
+
+    if (
+      !(await this.passwordHasher.verify(currentPassword, found.passwordHash))
+    ) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+
+    await this.usersService.updatePasswordHash(
+      found.user.id,
+      await this.passwordHasher.hash(newPassword),
+    );
   }
 }

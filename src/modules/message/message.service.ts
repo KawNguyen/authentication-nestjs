@@ -23,6 +23,19 @@ export class MessageService {
     private readonly events: EventEmitter2,
   ) {}
 
+  async authorizeImageUpload(user: UserEntity, conversationId: string) {
+    await this.authz.authorize(MessagePolicy, 'send', user, conversationId);
+  }
+
+  async authorizeImageRead(user: UserEntity, conversationId: string) {
+    await this.authz.authorize(
+      ConversationPolicy,
+      'view',
+      user,
+      conversationId,
+    );
+  }
+
   async create(user: UserEntity, dto: SendMessageDto) {
     await this.authz.authorize(MessagePolicy, 'send', user, dto.conversationId);
     const message = await this.messages.save(

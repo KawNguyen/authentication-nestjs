@@ -73,6 +73,49 @@ The server emits `online.status` to accepted friends when a user's presence
 changes, with payload `{ "userId": "user-uuid", "online": true }`. A user is
 considered offline only after their last connected socket disconnects.
 
+## Conversation preferences
+
+Authenticated members can update their own pin and mute preferences with
+`PATCH /api/v1/conversations/:conversationId/preferences`:
+
+```json
+{ "isMuted": true, "isPinned": false }
+```
+
+The endpoint only changes the requesting member's preferences and returns the
+updated conversation-member record. Pinned conversations appear before
+unpinned conversations in the chat sidebar.
+
+## Image uploads
+
+Images are saved on the backend disk under `uploads/` by default. Set
+`UPLOAD_DIR` to a persistent writable directory when deploying the backend.
+Uploads accept JPEG, PNG, WebP, or GIF files up to 10 MB.
+
+- `PATCH /api/v1/user/me/profile` accepts multipart fields `username` and/or
+  `file` to update the signed-in user's name, avatar, or both in one request.
+  The response contains the updated user.
+- `POST /api/v1/user/me/avatar` with multipart field `file` saves the signed-in
+  user's avatar and returns the updated user.
+- `POST /api/v1/conversations/:conversationId/images` with multipart field
+  `file` saves an image for a conversation and returns `content`, `type`, and
+  `fileName` fields suitable for creating an image message.
+
+Avatar URLs are public. Conversation image URLs require an authenticated
+conversation member.
+
+## Google sign-in
+
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the backend environment.
+In Google Cloud Console, add this authorized redirect URI to the OAuth client:
+
+```text
+<BASE_URL>/api/v1/auth/oidc/google/callback
+```
+
+`BASE_URL` must be the public backend URL, and `FRONTEND_URL` must be the
+frontend origin. The frontend's `VITE_BE_URL` must point to the same backend.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

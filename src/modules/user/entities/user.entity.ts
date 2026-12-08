@@ -30,6 +30,9 @@ export class UserEntity {
   @Column({ type: 'varchar', unique: true, nullable: true })
   username!: string | null;
 
+  @Column({ name: 'avatar_url', type: 'varchar', nullable: true })
+  avatarUrl!: string | null;
+
   @Column({ type: 'enum', enum: Role, default: Role.USER })
   role!: Role;
 

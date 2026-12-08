@@ -37,6 +37,7 @@ export class UserService {
         'user.emailVerified',
         'user.role',
         'user.createdAt',
+        'user.avatarUrl',
       ])
       .where('user.id != :currentUserId', { currentUserId });
 
@@ -240,6 +241,28 @@ export class UserService {
   updateUsername(id: string, newUsername: string | null) {
     return this.userEntity.update({ id }, { username: newUsername });
   }
+
+  async updateProfile(
+    id: string,
+    profile: { username?: string; avatarUrl?: string },
+  ) {
+    const result = await this.userEntity.update({ id }, profile);
+    if (!result.affected) {
+      return null;
+    }
+
+    const user = await this.userEntity.findOneBy({ id });
+    return user ? toUser(user) : null;
+  }
+
+  async updateAvatarUrl(id: string, avatarUrl: string) {
+    const result = await this.userEntity.update({ id }, { avatarUrl });
+    if (!result.affected) {
+      return null;
+    }
+
+    return this.userEntity.findOne({ where: { id } });
+  }
 }
 
 const toUser = (user: AuthUser) => ({
@@ -247,5 +270,6 @@ const toUser = (user: AuthUser) => ({
   email: user.email,
   emailVerified: user.emailVerified,
   username: user.username,
+  avatarUrl: user.avatarUrl,
   role: user.role,
 });
