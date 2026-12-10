@@ -160,6 +160,26 @@ export class MessageService {
       { conversation: { id: conversationId }, user: { id: user.id } },
       { lastReadMessageId: messageId },
     );
+
+    const unreadCount = await this.messages
+      .createQueryBuilder('m')
+      .innerJoin('m.conversation', 'c')
+      .innerJoin('c.members', 'cm')
+      .innerJoin('cm.user', 'cmUser', 'cmUser.id = :userId', {
+        userId: user.id,
+      })
+      .leftJoin(MessageEntity, 'lastRead', 'lastRead.id = cm.lastReadMessageId')
+      .leftJoin('m.sender', 'sender')
+      .where('c.id = :conversationId', { conversationId })
+      .andWhere('(sender.id IS NULL OR sender.id != :userId)', {
+        userId: user.id,
+      })
+      .andWhere(
+        '(cm.lastReadMessageId IS NULL OR m.createdAt > lastRead.createdAt)',
+      )
+      .getCount();
+
+    return { unreadCount };
   }
 
   private async find(id: string) {

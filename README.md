@@ -100,9 +100,12 @@ Uploads accept JPEG, PNG, WebP, or GIF files up to 10 MB.
 - `POST /api/v1/conversations/:conversationId/images` with multipart field
   `file` saves an image for a conversation and returns `content`, `type`, and
   `fileName` fields suitable for creating an image message.
+- `POST /api/v1/conversations/:conversationId/avatar` with multipart field
+  `file` updates a group avatar. Owners and admins can change it; only the
+  group owner can promote or demote members through the conversation role API.
 
-Avatar URLs are public. Conversation image URLs require an authenticated
-conversation member.
+User avatar URLs are public. Group avatar and conversation image URLs require
+an authenticated conversation member.
 
 ## Google sign-in
 

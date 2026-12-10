@@ -50,7 +50,7 @@ export class MessageController {
   }
 
   @Post('conversations/:conversationId/read')
-  @HttpCode(204)
+  @HttpCode(200)
   @Can.Anyone()
   markRead(
     @CurrentUser() user: UserEntity,

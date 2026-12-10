@@ -19,6 +19,7 @@ import { UserEntity } from '../user/entities/user.entity.js';
 import { UserService } from '../user/user.service.js';
 import { UpdateProfileDto } from '../user/dto/update-profile.dto.js';
 import { MessageService } from '../message/message.service.js';
+import { ConversationService } from '../conversation/conversation.service.js';
 import { MessageType } from '../message/entities/message.entity.js';
 import {
   ImageStorageService,
@@ -36,6 +37,7 @@ export class MediaController {
     private readonly images: ImageStorageService,
     private readonly users: UserService,
     private readonly messages: MessageService,
+    private readonly conversations: ConversationService,
   ) {}
 
   @Patch('user/me/profile')
@@ -95,6 +97,25 @@ export class MediaController {
   @Public()
   getAvatar(@Param('fileName') fileName: string) {
     return this.images.getAvatar(fileName);
+  }
+
+  @Post('conversations/:conversationId/avatar')
+  @Can.Anyone()
+  @Throttle({ default: { limit: 10, ttl: minutes(1) } })
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MAX_IMAGE_SIZE_BYTES } }),
+  )
+  async uploadConversationAvatar(
+    @CurrentUser() user: UserEntity,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+    @UploadedFile(imageUploadPipe) file: ImageUploadFile,
+  ) {
+    await this.conversations.authorizeAvatarUpdate(user, conversationId);
+    const image = await this.images.storeConversationImage(
+      conversationId,
+      file,
+    );
+    return this.conversations.updateAvatar(user, conversationId, image.url);
   }
 
   @Post('conversations/:conversationId/images')

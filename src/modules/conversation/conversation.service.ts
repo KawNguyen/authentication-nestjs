@@ -236,6 +236,28 @@ export class ConversationService {
     return this.conversations.findOneByOrFail({ id: conversationId });
   }
 
+  async authorizeAvatarUpdate(user: UserEntity, conversationId: string) {
+    await this.authz.authorize(
+      ConversationPolicy,
+      'update',
+      user,
+      conversationId,
+    );
+  }
+
+  async updateAvatar(
+    user: UserEntity,
+    conversationId: string,
+    avatarUrl: string,
+  ) {
+    await this.authorizeAvatarUpdate(user, conversationId);
+    await this.conversations.update(conversationId, { avatarUrl });
+    return this.conversations.findOneOrFail({
+      where: { id: conversationId },
+      relations: { members: { user: true } },
+    });
+  }
+
   async remove(user: UserEntity, conversationId: string) {
     await this.authz.authorize(
       ConversationPolicy,
