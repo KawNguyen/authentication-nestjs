@@ -41,6 +41,16 @@ export interface FriendEvent {
   requesterId: string;
   addresseeId: string;
   status: string;
+  createdAt: Date;
+  requester: FriendEventUser;
+  addressee: FriendEventUser;
+}
+
+export interface FriendEventUser {
+  id: string;
+  email: string;
+  username: string | null;
+  avatarUrl: string | null;
 }
 
 export interface PresenceEvent {

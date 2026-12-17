@@ -96,7 +96,9 @@ export class ConversationGateway {
     for (const userId of payload.userIds) {
       this.server.in(chatUserRoom(userId)).socketsJoin(room);
     }
-    this.server.to(room).emit(AppEvents.MembersChanged, payload);
+    this.server
+      .to([room, ...payload.userIds.map(chatUserRoom)])
+      .emit(AppEvents.MembersChanged, payload);
   }
 
   @OnEvent(AppEvents.MembersRemoved)

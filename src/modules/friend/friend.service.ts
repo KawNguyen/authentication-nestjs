@@ -139,7 +139,8 @@ export class FriendService {
 
   async request(user: UserEntity, addresseeId: string) {
     await this.authz.authorize(FriendPolicy, 'request', user, addresseeId);
-    if (!(await this.users.existsBy({ id: addresseeId })))
+    const addressee = await this.users.findOneBy({ id: addresseeId });
+    if (!addressee)
       throw new NotFoundException('User not found');
 
     const existing = await this.friends.find({
@@ -180,6 +181,9 @@ export class FriendService {
       requesterId: user.id,
       addresseeId,
       status: saved.status,
+      createdAt: saved.createdAt,
+      requester: this.toEventUser(user),
+      addressee: this.toEventUser(addressee),
     });
     return this.toResponse(saved, user.id, addresseeId);
   }
@@ -220,6 +224,9 @@ export class FriendService {
       requesterId: friend.requester.id,
       addresseeId: friend.addressee.id,
       status: saved.status,
+      createdAt: saved.createdAt,
+      requester: this.toEventUser(friend.requester),
+      addressee: this.toEventUser(friend.addressee),
     });
     return this.toResponse(saved, friend.requester.id, friend.addressee.id);
   }
@@ -243,7 +250,19 @@ export class FriendService {
       requesterId: friend.requester.id,
       addresseeId: friend.addressee.id,
       status: friend.status,
+      createdAt: friend.createdAt,
+      requester: this.toEventUser(friend.requester),
+      addressee: this.toEventUser(friend.addressee),
     });
+  }
+
+  private toEventUser(user: UserEntity) {
+    return {
+      id: user.id,
+      email: user.email,
+      username: user.username,
+      avatarUrl: user.avatarUrl,
+    };
   }
 
   private toResponse(
