@@ -59,6 +59,7 @@ export class OnlineGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
 
     client.emit(AppEvents.PresenceReady);
+    client.emit('call.ready');
     const friends = await this.friendsPresence(user.id);
     for (const friend of friends) {
       if (friend.online) {

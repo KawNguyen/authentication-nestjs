@@ -59,9 +59,9 @@ $ bun run test:cov
 
 ## Realtime chat
 
-Socket.IO uses the `/chat` namespace. Realtime handlers are separated by domain
-in `src/modules/realtime/chat`: conversations, messages, friends, and online
-presence. Existing conversation, message, and friend event names are unchanged.
+Socket.IO uses the `/ws` namespace. Realtime handlers are separated by domain
+in `src/modules/real-time`: conversations, messages, friends, online presence,
+and calls. Existing conversation, message, and friend event names are unchanged.
 
 Clients can emit `online.friends` to get the current accepted friends' presence:
 
@@ -72,6 +72,20 @@ Clients can emit `online.friends` to get the current accepted friends' presence:
 The server emits `online.status` to accepted friends when a user's presence
 changes, with payload `{ "userId": "user-uuid", "online": true }`. A user is
 considered offline only after their last connected socket disconnects.
+
+## One-to-one audio and video calls
+
+The chat header starts a peer-to-peer WebRTC voice or video call in direct
+conversations.
+The `/ws` Socket.IO namespace relays `call.invite`, `call.answer`, `call.ice`,
+`call.reject`, and `call.end` signaling events; the server verifies direct-chat
+membership before relaying them. Group conversations are not supported.
+
+Voice calls request microphone access only. Video calls request camera and
+microphone access and show camera controls. Both use Google's public STUN server
+for ICE discovery. Production deployments should configure a TURN service for
+users whose networks block direct peer connections. Calls require a secure
+context (HTTPS, or localhost during development).
 
 ## Conversation preferences
 
