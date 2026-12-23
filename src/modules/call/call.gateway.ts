@@ -16,8 +16,8 @@ import { WsExceptionFilter } from '../../common/filters/ws-exception.filter.js';
 import { ConversationAccessService } from '../conversation/conversation-access.service.js';
 import { MessageService } from '../message/message.service.js';
 import { UserEntity } from '../user/entities/user.entity.js';
-import { chatConversationRoom, chatUserRoom } from './chat-rooms.js';
-import { chatGatewayOptions } from './chat-gateway.options.js';
+import { chatConversationRoom, chatUserRoom } from '../real-time/chat-rooms.js';
+import { chatGatewayOptions } from '../real-time/chat-gateway.options.js';
 
 type CallDescription = {
   type: 'offer' | 'answer';

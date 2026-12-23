@@ -59,9 +59,11 @@ $ bun run test:cov
 
 ## Realtime chat
 
-Socket.IO uses the `/ws` namespace. Realtime handlers are separated by domain
-in `src/modules/real-time`: conversations, messages, friends, online presence,
-and calls. Existing conversation, message, and friend event names are unchanged.
+Socket.IO uses the `/ws` namespace. Conversation, message, friend, and online
+presence gateways are in `src/modules/real-time`. Call signaling and the
+LiveKit token endpoint are owned by `src/modules/call`; call events use the same
+`/ws` namespace. Existing conversation, message, and friend event names are
+unchanged.
 
 Clients can emit `online.friends` to get the current accepted friends' presence:
 

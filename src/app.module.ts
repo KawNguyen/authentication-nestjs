@@ -25,6 +25,7 @@ import { FriendModule } from './modules/friend/friend.module.js';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { RealTimeModule } from './modules/real-time/real-time.module.js';
+import { CallModule } from './modules/call/call.module.js';
 import { ConversationIdToUuid1795700000000 } from './database/migrations/conversation-id-to-uuid.migration.js';
 import { AddUserAvatarUrl1796650000000 } from './database/migrations/add-user-avatar-url.migration.js';
 import { AddConversationAvatarUrl1796651000000 } from './database/migrations/add-conversation-avatar-url.migration.js';
@@ -136,6 +137,7 @@ import { MediaModule } from './modules/media/media.module.js';
     MessageModule,
     FriendModule,
     RealTimeModule,
+    CallModule,
     MediaModule,
   ],
   controllers: [AppController],
