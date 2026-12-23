@@ -79,13 +79,37 @@ The chat header starts a peer-to-peer WebRTC voice or video call in direct
 conversations.
 The `/ws` Socket.IO namespace relays `call.invite`, `call.answer`, `call.ice`,
 `call.reject`, and `call.end` signaling events; the server verifies direct-chat
-membership before relaying them. Group conversations are not supported.
+membership before relaying them. These calls remain separate from group calls.
 
 Voice calls request microphone access only. Video calls request camera and
 microphone access and show camera controls. Both use Google's public STUN server
 for ICE discovery. Production deployments should configure a TURN service for
 users whose networks block direct peer connections. Calls require a secure
 context (HTTPS, or localhost during development).
+
+Incoming calls do not change the current route. Conversation members see an
+active-call indicator in the conversation list and can open that conversation
+to answer or join. Completed, declined, and missed calls are saved as call
+messages in the conversation history.
+
+## Group audio and video calls
+
+Group calls use LiveKit Cloud as the SFU. Create a LiveKit Cloud project and
+configure these backend environment variables:
+
+```text
+LIVEKIT_URL=wss://your-project.livekit.cloud
+LIVEKIT_API_KEY=your-api-key
+LIVEKIT_API_SECRET=your-api-secret
+```
+
+The API secret must remain on the backend. The authenticated
+`POST /api/v1/conversations/:conversationId/calls/token` endpoint verifies
+group membership before issuing a room-scoped token. Group call signaling is
+managed in backend memory, so run one backend instance unless the signaling
+state is moved to a shared store. LiveKit Cloud's free-plan limits and pricing
+can change; check [LiveKit pricing](https://livekit.com/pricing) for current
+quotas.
 
 ## Conversation preferences
 

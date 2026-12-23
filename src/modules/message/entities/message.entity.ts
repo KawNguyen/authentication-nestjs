@@ -16,6 +16,7 @@ export enum MessageType {
   VIDEO = 'video',
   AUDIO = 'audio',
   FILE = 'file',
+  CALL = 'call',
 }
 
 @Entity({ name: 'message' })

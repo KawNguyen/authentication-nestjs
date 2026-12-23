@@ -28,6 +28,7 @@ import { RealTimeModule } from './modules/real-time/real-time.module.js';
 import { ConversationIdToUuid1795700000000 } from './database/migrations/conversation-id-to-uuid.migration.js';
 import { AddUserAvatarUrl1796650000000 } from './database/migrations/add-user-avatar-url.migration.js';
 import { AddConversationAvatarUrl1796651000000 } from './database/migrations/add-conversation-avatar-url.migration.js';
+import { AddCallMessageType1797970000000 } from './database/migrations/add-call-message-type.migration.js';
 import { MediaModule } from './modules/media/media.module.js';
 
 @Module({
@@ -121,6 +122,7 @@ import { MediaModule } from './modules/media/media.module.js';
           ConversationIdToUuid1795700000000,
           AddUserAvatarUrl1796650000000,
           AddConversationAvatarUrl1796651000000,
+          AddCallMessageType1797970000000,
         ],
         migrationsRun: true,
         synchronize: configService.get<string>('nodeEnv') !== 'production',

@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AuthorizationService } from '@nestjs/authorization';
@@ -37,6 +41,11 @@ export class MessageService {
   }
 
   async create(user: UserEntity, dto: SendMessageDto) {
+    if (dto.type === MessageType.CALL) {
+      throw new BadRequestException(
+        'Call messages can only be created by the call service.',
+      );
+    }
     await this.authz.authorize(MessagePolicy, 'send', user, dto.conversationId);
     const message = await this.messages.save(
       this.messages.create({
@@ -48,6 +57,31 @@ export class MessageService {
       }),
     );
     const payload = this.toEvent(message, dto.conversationId);
+    this.events.emit(AppEvents.MessageCreated, payload);
+    return payload;
+  }
+
+  async createCallEvent(
+    conversationId: string,
+    senderId: string,
+    details: {
+      callType: 'audio' | 'video';
+      status: 'ended' | 'declined' | 'no-answer';
+      durationSeconds: number | null;
+      isGroup: boolean;
+      participantCount: number;
+    },
+  ) {
+    const message = await this.messages.save(
+      this.messages.create({
+        conversation: { id: conversationId },
+        sender: { id: senderId },
+        content: JSON.stringify(details),
+        type: MessageType.CALL,
+        fileName: null,
+      }),
+    );
+    const payload = this.toEvent(message, conversationId);
     this.events.emit(AppEvents.MessageCreated, payload);
     return payload;
   }

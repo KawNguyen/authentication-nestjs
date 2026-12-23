@@ -4,6 +4,7 @@ import jwtConfig from './jwt.config.js';
 import mailConfig from './mail.config.js';
 import mfaConfig from './mfa.config.js';
 import oidcConfig from './oidc.config.js';
+import livekitConfig from './livekit.config.js';
 
 export default [
   appConfig,
@@ -12,4 +13,5 @@ export default [
   databaseConfig,
   jwtConfig,
   oidcConfig,
+  livekitConfig,
 ];

@@ -1,4 +1,4 @@
-import { UseFilters } from '@nestjs/common';
+import { Logger, UseFilters } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import {
@@ -14,6 +14,7 @@ import { Namespace, Socket } from 'socket.io';
 import { TypeConversation } from '../../common/enums/type-conversation.enum.js';
 import { WsExceptionFilter } from '../../common/filters/ws-exception.filter.js';
 import { ConversationAccessService } from '../conversation/conversation-access.service.js';
+import { MessageService } from '../message/message.service.js';
 import { UserEntity } from '../user/entities/user.entity.js';
 import { chatConversationRoom, chatUserRoom } from './chat-rooms.js';
 import { chatGatewayOptions } from './chat-gateway.options.js';
@@ -69,20 +70,196 @@ type Session = {
   callerId: string;
   callerSocketId: string;
   calleeSocketId?: string; // có giá trị = đã bắt máy
+  answeredAt?: number;
+  memberUserIds: string[];
   invite: Record<string, unknown>;
   candidates: CallCandidate[];
   timer: NodeJS.Timeout;
+};
+
+type GroupCallInvite = {
+  conversationId: string;
+  callType: CallType;
+  fromUserId: string;
+  fromUser: {
+    id: string;
+    username: string | null;
+    avatarUrl: string | null;
+  };
+};
+
+type GroupCallSession = {
+  invite: GroupCallInvite;
+  memberUserIds: string[];
+  participants: Map<string, Set<string>>;
+  timer: NodeJS.Timeout;
+  startedAt: number;
+};
+
+type CallActivity = {
+  conversationId: string;
+  callType: CallType;
+  isGroup: boolean;
+  status: 'ringing' | 'active' | 'ended';
+  fromUserId: string;
+  fromUserName: string | null;
 };
 
 @UseFilters(WsExceptionFilter)
 @Can.Anyone()
 @WebSocketGateway(chatGatewayOptions)
 export class CallGateway implements OnGatewayDisconnect {
+  private readonly logger = new Logger(CallGateway.name);
   @WebSocketServer() private readonly server!: Namespace;
   // Chỉ đúng khi chạy 1 instance; nhiều instance thì chuyển sang Redis
   private readonly sessions = new Map<string, Session>();
+  private readonly groupSessions = new Map<string, GroupCallSession>();
 
-  constructor(private readonly access: ConversationAccessService) {}
+  constructor(
+    private readonly access: ConversationAccessService,
+    private readonly messages: MessageService,
+  ) {}
+
+  @SubscribeMessage('group-call.start')
+  async startGroupCall(
+    @ConnectedSocket() client: Socket,
+    @CurrentUser() user: UserEntity,
+    @MessageBody() payload: unknown,
+  ) {
+    const id = this.conversationOf(client, payload);
+    if (!id || !isRecord(payload) || !isCallType(payload.callType)) {
+      return { ok: false, error: 'Invalid group call request' };
+    }
+
+    const membership = await this.access.getMembership(user.id, id);
+    if (!membership || membership.type !== TypeConversation.GROUP) {
+      return {
+        ok: false,
+        error: 'Group calls are only available in group chats',
+      };
+    }
+    if (!client.connected) return { ok: false, error: 'Disconnected' };
+    const invite: GroupCallInvite = {
+      conversationId: id,
+      callType: payload.callType,
+      fromUserId: user.id,
+      fromUser: {
+        id: user.id,
+        username: user.username,
+        avatarUrl: user.avatarUrl,
+      },
+    };
+    const memberUserIds = await this.access.listMemberUserIds(id);
+    if (this.groupSessions.has(id)) {
+      return { ok: false, error: 'A group call is already in progress' };
+    }
+    const session: GroupCallSession = {
+      invite,
+      memberUserIds,
+      participants: new Map(),
+      timer: setTimeout(() => this.finishGroupCall(id), RING_TIMEOUT_MS),
+      startedAt: Date.now(),
+    };
+    this.groupSessions.set(id, session);
+    this.server
+      .to(
+        session.memberUserIds
+          .filter((memberId) => memberId !== user.id)
+          .map(chatUserRoom),
+      )
+      .emit('group-call.started', invite);
+    this.emitCallActivity(
+      {
+        conversationId: id,
+        callType: invite.callType,
+        isGroup: true,
+        status: 'ringing',
+        fromUserId: user.id,
+        fromUserName: user.username,
+      },
+      memberUserIds,
+    );
+    return { ok: true };
+  }
+
+  @SubscribeMessage('group-call.sync')
+  async syncGroupCalls(@CurrentUser() user: UserEntity): Promise<{
+    ok: true;
+    calls: GroupCallInvite[];
+    activeCalls: CallActivity[];
+  }> {
+    const calls: GroupCallInvite[] = [];
+    const activeCalls: CallActivity[] = [];
+    for (const session of this.groupSessions.values()) {
+      const membership = await this.access.getMembership(
+        user.id,
+        session.invite.conversationId,
+      );
+      if (membership?.type === TypeConversation.GROUP) {
+        activeCalls.push({
+          conversationId: session.invite.conversationId,
+          callType: session.invite.callType,
+          isGroup: true,
+          status: session.participants.size > 0 ? 'active' : 'ringing',
+          fromUserId: session.invite.fromUserId,
+          fromUserName: session.invite.fromUser.username,
+        });
+        if (!session.participants.has(user.id)) calls.push(session.invite);
+      }
+    }
+    return { ok: true, calls, activeCalls };
+  }
+
+  @SubscribeMessage('group-call.join')
+  async joinGroupCall(
+    @ConnectedSocket() client: Socket,
+    @CurrentUser() user: UserEntity,
+    @MessageBody() payload: unknown,
+  ) {
+    const id = this.conversationOf(client, payload);
+    const session = id ? this.groupSessions.get(id) : undefined;
+    if (!id || !session || !isRecord(payload)) {
+      return { ok: false, error: 'This group call is no longer available' };
+    }
+    const membership = await this.access.getMembership(user.id, id);
+    if (!membership || membership.type !== TypeConversation.GROUP) {
+      return { ok: false, error: 'Forbidden' };
+    }
+
+    const sockets = session.participants.get(user.id) ?? new Set<string>();
+    sockets.add(client.id);
+    session.participants.set(user.id, sockets);
+    clearTimeout(session.timer);
+    this.emitCallActivity(
+      {
+        conversationId: id,
+        callType: session.invite.callType,
+        isGroup: true,
+        status: 'active',
+        fromUserId: session.invite.fromUserId,
+        fromUserName: session.invite.fromUser.username,
+      },
+      session.memberUserIds,
+    );
+    client.to(chatConversationRoom(id)).emit('group-call.participant-joined', {
+      conversationId: id,
+      userId: user.id,
+      username: user.username,
+      avatarUrl: user.avatarUrl,
+    });
+    return { ok: true };
+  }
+
+  @SubscribeMessage('group-call.leave')
+  leaveGroupCall(
+    @ConnectedSocket() client: Socket,
+    @CurrentUser() user: UserEntity,
+    @MessageBody() payload: unknown,
+  ) {
+    const id = this.conversationOf(client, payload);
+    if (id) this.removeGroupParticipant(id, user.id, client.id);
+    return { ok: true };
+  }
 
   @SubscribeMessage('call.invite')
   async invite(
@@ -123,9 +300,14 @@ export class CallGateway implements OnGatewayDisconnect {
       },
       description: payload.description,
     };
+    const memberUserIds = await this.access.listMemberUserIds(id);
+    if (this.sessions.has(id)) {
+      return { ok: false, error: 'A call is already in progress' };
+    }
     this.sessions.set(id, {
       callerId: user.id,
       callerSocketId: client.id,
+      memberUserIds,
       invite,
       candidates: [],
       timer: setTimeout(
@@ -133,6 +315,17 @@ export class CallGateway implements OnGatewayDisconnect {
         RING_TIMEOUT_MS,
       ),
     });
+    this.emitCallActivity(
+      {
+        conversationId: id,
+        callType: invite.callType as CallType,
+        isGroup: false,
+        status: 'ringing',
+        fromUserId: user.id,
+        fromUserName: user.username,
+      },
+      memberUserIds,
+    );
     client
       .to(chatConversationRoom(id))
       .except(chatUserRoom(user.id))
@@ -153,7 +346,21 @@ export class CallGateway implements OnGatewayDisconnect {
         ...session.invite,
         candidates: session.candidates,
       }));
-    return { ok: true, calls };
+    const activeCalls = [...this.sessions]
+      .filter(([id]) => client.rooms.has(chatConversationRoom(id)))
+      .map(([id, session]) => ({
+        conversationId: id,
+        callType: (session.invite.callType as CallType | undefined) ?? 'video',
+        isGroup: false,
+        status: session.calleeSocketId
+          ? ('active' as const)
+          : ('ringing' as const),
+        fromUserId: session.callerId,
+        fromUserName:
+          (session.invite.fromUser as { username?: string | null } | undefined)
+            ?.username ?? null,
+      }));
+    return { ok: true, calls, activeCalls };
   }
 
   @SubscribeMessage('call.answer')
@@ -177,6 +384,20 @@ export class CallGateway implements OnGatewayDisconnect {
 
     clearTimeout(session.timer);
     session.calleeSocketId = client.id;
+    session.answeredAt = Date.now();
+    this.emitCallActivity(
+      {
+        conversationId: id,
+        callType: (session.invite.callType as CallType | undefined) ?? 'video',
+        isGroup: false,
+        status: 'active',
+        fromUserId: session.callerId,
+        fromUserName:
+          (session.invite.fromUser as { username?: string | null } | undefined)
+            ?.username ?? null,
+      },
+      session.memberUserIds,
+    );
     this.server.to(session.callerSocketId).emit('call.answered', {
       conversationId: id,
       description: payload.description,
@@ -271,6 +492,14 @@ export class CallGateway implements OnGatewayDisconnect {
         this.finish(id, 'call.ended');
       }
     }
+    for (const [id, session] of this.groupSessions) {
+      for (const [userId, sockets] of session.participants) {
+        if (sockets.has(client.id)) {
+          this.removeGroupParticipant(id, userId, client.id);
+          break;
+        }
+      }
+    }
   }
 
   private conversationOf(client: Socket, payload: unknown): string | null {
@@ -286,12 +515,122 @@ export class CallGateway implements OnGatewayDisconnect {
     sender?: Socket,
     reason?: 'timeout',
   ): void {
-    clearTimeout(this.sessions.get(id)?.timer);
+    const session = this.sessions.get(id);
+    clearTimeout(session?.timer);
     this.sessions.delete(id);
     const room = chatConversationRoom(id);
     (sender ? sender.to(room) : this.server.to(room)).emit(event, {
       conversationId: id,
       reason,
     });
+    if (!session) return;
+
+    this.emitCallActivity(
+      {
+        conversationId: id,
+        callType: (session.invite.callType as CallType | undefined) ?? 'video',
+        isGroup: false,
+        status: 'ended',
+        fromUserId: session.callerId,
+        fromUserName:
+          (session.invite.fromUser as { username?: string | null } | undefined)
+            ?.username ?? null,
+      },
+      session.memberUserIds,
+    );
+    const status =
+      event === 'call.rejected'
+        ? 'declined'
+        : reason === 'timeout'
+          ? 'no-answer'
+          : 'ended';
+    void this.persistCallMessage(id, session.callerId, {
+      callType: (session.invite.callType as CallType | undefined) ?? 'video',
+      status,
+      durationSeconds: session.answeredAt
+        ? Math.round((Date.now() - session.answeredAt) / 1000)
+        : null,
+      isGroup: false,
+      participantCount: session.calleeSocketId ? 2 : 1,
+    });
+  }
+
+  private removeGroupParticipant(
+    conversationId: string,
+    userId: string,
+    socketId: string,
+  ): void {
+    const session = this.groupSessions.get(conversationId);
+    const sockets = session?.participants.get(userId);
+    if (!session || !sockets?.delete(socketId)) return;
+    if (sockets.size === 0) {
+      session.participants.delete(userId);
+      this.server
+        .to(chatConversationRoom(conversationId))
+        .emit('group-call.participant-left', { conversationId, userId });
+    }
+    if (session.participants.size > 0) return;
+
+    this.finishGroupCall(conversationId);
+  }
+
+  private finishGroupCall(conversationId: string): void {
+    const session = this.groupSessions.get(conversationId);
+    if (!session) return;
+    clearTimeout(session.timer);
+    this.groupSessions.delete(conversationId);
+    this.server
+      .to([
+        chatConversationRoom(conversationId),
+        ...session.memberUserIds.map(chatUserRoom),
+      ])
+      .emit('group-call.ended', { conversationId });
+    this.emitCallActivity(
+      {
+        conversationId,
+        callType: session.invite.callType,
+        isGroup: true,
+        status: 'ended',
+        fromUserId: session.invite.fromUserId,
+        fromUserName: session.invite.fromUser.username,
+      },
+      session.memberUserIds,
+    );
+    const status = session.participants.size === 0 ? 'no-answer' : 'ended';
+    void this.persistCallMessage(conversationId, session.invite.fromUserId, {
+      callType: session.invite.callType,
+      status,
+      durationSeconds:
+        session.participants.size > 0
+          ? Math.round((Date.now() - session.startedAt) / 1000)
+          : null,
+      isGroup: true,
+      participantCount: session.participants.size,
+    });
+  }
+
+  private emitCallActivity(activity: CallActivity, userIds: string[]): void {
+    this.server.to(userIds.map(chatUserRoom)).emit('call.status', activity);
+  }
+
+  private async persistCallMessage(
+    conversationId: string,
+    senderId: string,
+    details: {
+      callType: CallType;
+      status: 'ended' | 'declined' | 'no-answer';
+      durationSeconds: number | null;
+      isGroup: boolean;
+      participantCount: number;
+    },
+  ): Promise<void> {
+    try {
+      await this.messages.createCallEvent(conversationId, senderId, details);
+    } catch (error) {
+      this.logger.error(
+        `Could not persist call message for conversation ${conversationId}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
   }
 }

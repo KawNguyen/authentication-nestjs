@@ -45,4 +45,15 @@ export class ConversationAccessService {
 
     return rows.map((row) => row.conversationId);
   }
+
+  async listMemberUserIds(conversationId: string): Promise<string[]> {
+    const rows = await this.members
+      .createQueryBuilder('member')
+      .innerJoin('member.user', 'user')
+      .select('user.id', 'userId')
+      .where('member.conversation.id = :conversationId', { conversationId })
+      .getRawMany<{ userId: string }>();
+
+    return rows.map((row) => row.userId);
+  }
 }
